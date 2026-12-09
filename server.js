@@ -1215,5 +1215,6 @@ app.post('/api/integrations/sms/short-link',auth,async(req,res)=>{
 app.get('/p/:token',async(req,res)=>{try{const token=String(req.params.token||'').trim();if(!/^[A-Za-z0-9_-]{8,40}$/.test(token))return res.status(404).send('Payment link not found');const links=col('payment_short_links');if(!links)return res.status(503).send('Payment link service unavailable');const row=await links.findOne({token});let target;try{target=new URL(String(row&&row.url||''))}catch(e){return res.status(404).send('Payment link expired or not found')}if(target.protocol!=='https:'||target.hostname!=='rezaulfahim806-sys.github.io'||target.pathname!=='/STAR-COMMUNICATION95/pay.html')return res.status(404).send('Payment link expired or not found');return res.redirect(302,target.toString())}catch(e){return res.status(500).send('Could not open payment link')}});
 
 require('./baniq-integration')(app,{col,ownerOf,PUBLIC_URL, PAYMENT_PAGE_URL, integrationSettings, callConfiguredApi, getBaniqCredentials, auth});
+require('./router-management')(app,{auth,col,ownerOf});
 
 app.listen(PORT,'0.0.0.0',async()=>{try{await initDb();startScheduledExpirySms({col,integrationSettings,callConfiguredApi,paymentPageUrl:PAYMENT_PAGE_URL,publicUrl:PUBLIC_URL});console.log('STAR COMMUNICATION server on '+PORT+' at 0.0.0.0')}catch(e){console.error(e);process.exit(1)}});
