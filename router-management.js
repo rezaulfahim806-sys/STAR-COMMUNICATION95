@@ -42,6 +42,46 @@ module.exports = function mountRouterManagement(app, { auth, col, ownerOf }) {
     if (!req.user || String(req.user.role || '') !== 'owner') return res.status(403).json({ error: 'Company owner access required' });
     next();
   });
+  // Company-scoped manual inventory only. No remote credentials or open management ports are stored.
+  router.get('/manual-devices', async (req, res) => {
+    try {
+      const devices = collection();
+      if (!devices) return res.status(503).json({ error: 'Cloud database unavailable' });
+      const rows = await devices.find({ owner: owner(req), mode: 'manual' }).sort({ updatedAt: -1 }).limit(1000).toArray();
+      return res.json({ ok: true, devices: rows.map(x => ({ id: String(x._id), customerId: x.customerId, customerName: x.customerName || '', brand: x.brand || '', model: x.model || '', mac: x.mac || '', localIp: x.localIp || '', notes: x.notes || '', updatedAt: x.updatedAt, remoteReady: false, status: 'Not monitored' })) });
+    } catch (_) { return res.status(500).json({ error: 'Could not load manual router inventory' }); }
+  });
+  router.post('/manual-devices', async (req, res) => {
+    try {
+      const b = req.body || {}, customerId = String(b.customerId || '').trim();
+      const brand = String(b.brand || '').trim().slice(0, 60), model = String(b.model || '').trim().slice(0, 100);
+      const mac = String(b.mac || '').trim().toUpperCase(), localIp = String(b.localIp || '').trim(), notes = String(b.notes || '').trim().slice(0, 300);
+      if (!customerId || !brand || !model) return res.status(400).json({ error: 'Customer, brand and model are required' });
+      if (mac && !/^(?:[0-9A-F]{2}:){5}[0-9A-F]{2}$/.test(mac)) return res.status(400).json({ error: 'MAC must use format AA:BB:CC:DD:EE:FF' });
+      if (localIp && (!/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(localIp) || localIp.split('.').some(n => Number(n) > 255))) return res.status(400).json({ error: 'Enter a valid local IPv4 address' });
+      const states = col('app_state'), devices = collection();
+      if (!states || !devices) return res.status(503).json({ error: 'Cloud database unavailable' });
+      const state = await states.findOne({ owner: owner(req) });
+      const customers = state && state.data && Array.isArray(state.data.customers) ? state.data.customers : [];
+      const customer = customers.find(x => String(x.id || '') === customerId || String(x.clientCode || '').toLowerCase() === customerId.toLowerCase());
+      if (!customer) return res.status(404).json({ error: 'Customer not found in this company' });
+      if (mac && await devices.findOne({ owner: owner(req), mode: 'manual', mac })) return res.status(409).json({ error: 'This MAC address is already registered' });
+      const now = new Date().toISOString();
+      const row = { owner: owner(req), mode: 'manual', customerId: String(customer.id || customerId), customerName: String(customer.name || ''), brand, model, mac, localIp, notes, createdAt: now, updatedAt: now };
+      const result = await devices.insertOne(row);
+      return res.status(201).json({ ok: true, device: { id: String(result.insertedId), customerId: row.customerId, customerName: row.customerName, brand, model, mac, localIp, notes, remoteReady: false, status: 'Not monitored' }, message: 'Router saved to inventory; remote control requires a supported secure connection.' });
+    } catch (e) { return res.status(500).json({ error: errorText(e) }); }
+  });
+  router.delete('/manual-devices/:id', async (req, res) => {
+    try {
+      const devices = collection();
+      if (!devices) return res.status(503).json({ error: 'Cloud database unavailable' });
+      let objectId;
+      try { objectId = new (require('mongodb').ObjectId)(String(req.params.id)); } catch (_) { return res.status(400).json({ error: 'Invalid router record ID' }); }
+      const result = await devices.deleteOne({ _id: objectId, owner: owner(req), mode: 'manual' });
+      return result.deletedCount ? res.json({ ok: true }) : res.status(404).json({ error: 'Router record not found' });
+    } catch (_) { return res.status(500).json({ error: 'Could not remove router record' }); }
+  });
   router.get('/status', async (req, res) => {
     try {
       const devices = collection();
