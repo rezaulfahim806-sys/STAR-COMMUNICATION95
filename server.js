@@ -276,7 +276,7 @@ app.post('/api/admin/companies/:username/status',auth,async(req,res)=>{
 });
 
 // System-admin feature switches for each company.
-const ADMIN_FEATURES=['dashboard','customers','billing','collected','analytics','accounts','monitor','referrals','sms','packages','settings'];
+const ADMIN_FEATURES=['dashboard','customers','billing','collected','analytics','accounts','monitor','referrals','sms','packages','settings','routerManagement'];
 app.get('/api/admin/companies/:username/features',auth,async(req,res)=>{
  if(!isSystemAdmin(req.user))return res.status(403).json({error:'System administrator access required'});
  const ac=col(ACCOUNT_COLLECTION);if(!ac)return res.status(503).json({error:'Cloud database is not configured'});
@@ -388,7 +388,7 @@ app.post('/api/auth/login',async(req,res)=>{
   if(ADMIN_USER&&u===String(ADMIN_USER).trim().toLowerCase()){
    if(!ADMIN_HASH||!bcrypt.compareSync(p,ADMIN_HASH))return res.status(401).json({error:'Invalid system administrator credentials'});
    const token=jwt.sign({username:u,role:'owner',owner:u},JWT_SECRET,{expiresIn:'30d'});
-   return send(res,{token,expiresIn:30*24*60*60,role:'owner',owner:u,username:u,permissions:['dashboard','customers','billing','accounts','reports','sms'],features:['dashboard','customers','billing','collected','analytics','accounts','monitor','referrals','sms','packages','settings'],systemAdmin:true});
+   return send(res,{token,expiresIn:30*24*60*60,role:'owner',owner:u,username:u,permissions:['dashboard','customers','billing','accounts','reports','sms'],features:['dashboard','customers','billing','collected','analytics','accounts','monitor','referrals','sms','packages','settings','routerManagement'],systemAdmin:true});
   }
   let account=null;
   const ac=col(ACCOUNT_COLLECTION);  if(ac)account=await ac.findOne({username:u});  if(account){
@@ -399,7 +399,7 @@ app.post('/api/auth/login',async(req,res)=>{
    if(account.active===false)return res.status(403).json({error:String(account.disabledMessage||'এই কোম্পানির অ্যাকাউন্ট প্রশাসক বন্ধ রেখেছেন।').slice(0,500)});
    const claims={username:account.username,role:account.role||'worker',owner:account.owner||account.username,permissions:Array.isArray(account.permissions)?account.permissions:(account.role==='worker'?['dashboard','customers','billing']:['dashboard','customers','billing','accounts','reports','sms'])};
    const token=jwt.sign(claims,JWT_SECRET,{expiresIn:'30d'});
-   return send(res,{token,expiresIn:30*24*60*60,role:claims.role,owner:claims.owner,username:claims.username,permissions:claims.permissions,features:Array.isArray(account.features)?account.features:['dashboard','customers','billing','collected','analytics','accounts','monitor','referrals','sms','packages','settings']});
+   return send(res,{token,expiresIn:30*24*60*60,role:claims.role,owner:claims.owner,username:claims.username,permissions:claims.permissions,features:Array.isArray(account.features)?account.features:['dashboard','customers','billing','collected','analytics','accounts','monitor','referrals','sms','packages','settings','routerManagement']});
   }
   return res.status(401).json({error:'Invalid username or password'});
  }catch(e){res.status(500).json({error:'Login service error'})}
@@ -1215,5 +1215,6 @@ app.post('/api/integrations/sms/short-link',auth,async(req,res)=>{
 app.get('/p/:token',async(req,res)=>{try{const token=String(req.params.token||'').trim();if(!/^[A-Za-z0-9_-]{8,40}$/.test(token))return res.status(404).send('Payment link not found');const links=col('payment_short_links');if(!links)return res.status(503).send('Payment link service unavailable');const row=await links.findOne({token});let target;try{target=new URL(String(row&&row.url||''))}catch(e){return res.status(404).send('Payment link expired or not found')}if(target.protocol!=='https:'||target.hostname!=='rezaulfahim806-sys.github.io'||target.pathname!=='/STAR-COMMUNICATION95/pay.html')return res.status(404).send('Payment link expired or not found');return res.redirect(302,target.toString())}catch(e){return res.status(500).send('Could not open payment link')}});
 
 require('./baniq-integration')(app,{col,ownerOf,PUBLIC_URL, PAYMENT_PAGE_URL, integrationSettings, callConfiguredApi, getBaniqCredentials, auth});
+require('./router-management')(app,{auth,col,ownerOf});
 
 app.listen(PORT,'0.0.0.0',async()=>{try{await initDb();startScheduledExpirySms({col,integrationSettings,callConfiguredApi,paymentPageUrl:PAYMENT_PAGE_URL,publicUrl:PUBLIC_URL});console.log('STAR COMMUNICATION server on '+PORT+' at 0.0.0.0')}catch(e){console.error(e);process.exit(1)}});
