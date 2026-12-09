@@ -5,8 +5,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends nginx ca-certif
 RUN npm install --global genieacs@1.2.16
 
 RUN mkdir -p /run/nginx
-COPY nginx.conf.template /etc/nginx/nginx.conf.template
-COPY start.sh /usr/local/bin/start-genieacs.sh
+COPY genieacs-render/nginx.conf.template /etc/nginx/nginx.conf.template
+COPY genieacs-render/start.sh /usr/local/bin/start-genieacs.sh
 RUN chmod +x /usr/local/bin/start-genieacs.sh
 
 ENV CWMP_INTERFACE=127.0.0.1 \
