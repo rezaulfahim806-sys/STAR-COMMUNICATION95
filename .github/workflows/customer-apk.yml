@@ -8,7 +8,7 @@ on:
       - '.github/workflows/customer-apk.yml'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   customer-apk:
     runs-on: ubuntu-latest
@@ -55,3 +55,14 @@ jobs:
           path: customer-app/build/outputs/apk/debug/customer-app-debug.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Publish APK for in-app updates
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: customer-v${{ github.run_number }}
+          name: STAR Customer App ${{ github.run_number }}
+          body: |
+            STAR COMMUNICATION Customer App
+            versionCode=4
+            versionName=1.0.3
+          files: customer-app/build/outputs/apk/debug/customer-app-debug.apk
+          make_latest: true
