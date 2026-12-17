@@ -62,7 +62,7 @@ jobs:
           name: STAR Customer App ${{ github.run_number }}
           body: |
             STAR COMMUNICATION Customer App
-            versionCode=4
-            versionName=1.0.3
+            versionCode=5
+            versionName=1.0.4
           files: customer-app/build/outputs/apk/debug/customer-app-debug.apk
           make_latest: true
