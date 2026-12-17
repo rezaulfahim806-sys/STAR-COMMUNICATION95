@@ -1,1 +1,8 @@
-Separate STAR COMMUNICATION Customer APK module. Build with gradle :customer-app:assembleDebug. Customer portal UI is a preview and backend auth/payment integration is not complete yet.
+STAR COMMUNICATION Customer APK
+Version: 1.0.2 (versionCode 3)
+Build: gradle :customer-app:assembleDebug
+Customer portal: customer-app/src/main/assets/customer.html
+Login: JWT token is stored in WebView localStorage and restored automatically on app launch. Backend customer session lifetime: 90 days. Logout clears the saved token.
+Support: 01867303436 (Call + WhatsApp)
+Login copy: Customer ID and Mobile Number are collected from the company; no Admin Dashboard wording on the login screen.
+APK signing: GitHub Actions requires the existing STAR release signing secrets to produce an update-installable APK.
