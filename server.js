@@ -549,8 +549,8 @@ app.get('/api/sync/backups',auth,async(req,res)=>{
      return res.status(403).json({error:String(account.disabledMessage||'কোম্পানির অ্যাকাউন্ট বন্ধ আছে। STAR COMMUNICATION Admin-এর সঙ্গে যোগাযোগ করুন।').slice(0,300)});
    }
    const portalCustomer=safePortalCustomer(customer);
-   const token=jwt.sign({username:'customer:'+code.toLowerCase(),role:'customer',owner,customerRecordId:String(customer.id||''),clientCode:portalCustomer.clientCode},JWT_SECRET,{expiresIn:'12h'});
-   return send(res,{ok:true,token,expiresIn:43200,customer:portalCustomer});
+   const token=jwt.sign({username:'customer:'+code.toLowerCase(),role:'customer',owner,customerRecordId:String(customer.id||''),clientCode:portalCustomer.clientCode},JWT_SECRET,{expiresIn:'90d'});
+   return send(res,{ok:true,token,expiresIn:90*24*60*60,customer:portalCustomer});
   }catch(e){return res.status(503).json({error:'Customer Login service unavailable. কিছুক্ষণ পরে আবার চেষ্টা করুন।'});}
  });
  app.get('/api/customer/portal',auth,async(req,res)=>{
