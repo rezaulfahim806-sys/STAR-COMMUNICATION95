@@ -67,6 +67,11 @@ module.exports = function registerBaniqRoutes(app, { col, ownerOf, PUBLIC_URL, P
     const stateCol = col('app_state');
     if (!sessions || !stateCol) throw new Error('Cloud database is not configured');
     const current = await sessions.findOne({ orderId: session.orderId });
+    // A callback, webhook and status poll may all arrive for the same order.
+    // Never extend the customer's expiry or add a receipt twice for one verified order.
+    if (current && String(current.status || '').toUpperCase() === 'PAID') {
+      return { ...session, status: 'PAID', clientCode: String(session.clientCode || '') };
+    }
     const state = await stateCol.findOne({ owner: session.owner });
     if (!state || !state.data) throw new Error('Company data not found after payment verification');
     const data = state.data;
@@ -87,9 +92,20 @@ module.exports = function registerBaniqRoutes(app, { col, ownerOf, PUBLIC_URL, P
     customer.status = 'active';
     customer.left = false;
     customer.disconnected = false;
-    const nextExpiry = new Date();
-    nextExpiry.setDate(nextExpiry.getDate() + 30);
-    customer.expiry = nextExpiry.toISOString().slice(0, 10);
+    // Extend from the existing configured expiry; if it is already past, renew from today.
+    // Add one calendar month (clamped to the last day of the target month), not a fixed 30 days.
+    const today = new Date();
+    const todayOnly = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+    const expiryRaw = String(customer.expiry || customer.expiryDate || customer.dueDate || '').trim();
+    const expiryMatch = expiryRaw.match(/^(\\d{4})-(\\d{2})-(\\d{2})/);
+    let expiryBase = expiryMatch
+      ? new Date(Number(expiryMatch[1]), Number(expiryMatch[2]) - 1, Number(expiryMatch[3]))
+      : todayOnly;
+    if (Number.isNaN(expiryBase.getTime()) || expiryBase < todayOnly) expiryBase = todayOnly;
+    const targetMonth = expiryBase.getMonth() + 1;
+    const lastDay = new Date(expiryBase.getFullYear(), targetMonth + 1, 0).getDate();
+    const nextExpiry = new Date(expiryBase.getFullYear(), targetMonth, Math.min(expiryBase.getDate(), lastDay));
+    customer.expiry = [nextExpiry.getFullYear(), String(nextExpiry.getMonth() + 1).padStart(2, '0'), String(nextExpiry.getDate()).padStart(2, '0')].join('-');
     customer.clientCode = String(session.clientCode || customer.clientCode || session.customerCode).replace(/\s+/g, '').toUpperCase();
     const canonicalCustomerId = String(customer.id || session.customerCode);
     customer.lastPaymentStatus = 'paid';
