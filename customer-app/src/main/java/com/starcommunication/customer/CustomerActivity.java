@@ -41,10 +41,23 @@ public class CustomerActivity extends Activity {
     web.addJavascriptInterface(new UpdateBridge(),"AndroidUpdater");
     web.setBackgroundColor(Color.WHITE);web.setWebViewClient(new WebViewClient(){
       private boolean handleAppReturn(String url){
-        if(url!=null&&url.startsWith("starcomm://payment-return")){
+        if(url==null)return false;
+        if(url.startsWith("starcomm://payment-return")){
           loadFreshPage();
           return true;
         }
+        if(url.startsWith("http://")||url.startsWith("https://")||url.startsWith("about:")||url.startsWith("javascript:")||url.startsWith("data:"))return false;
+        try{
+          if(url.startsWith("intent:")){
+            Intent intent=Intent.parseUri(url,Intent.URI_INTENT_SCHEME);
+            if(intent.resolveActivity(getPackageManager())!=null){startActivity(intent);return true;}
+            String fallback=intent.getStringExtra("browser_fallback_url");
+            if(fallback!=null&&fallback.startsWith("https://")){web.loadUrl(fallback);return true;}
+            return true;
+          }
+          Intent external=new Intent(Intent.ACTION_VIEW,Uri.parse(url));
+          if(external.resolveActivity(getPackageManager())!=null){startActivity(external);return true;}
+        }catch(Exception ignored){return true;}
         return false;
       }
       @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return handleAppReturn(url);}
