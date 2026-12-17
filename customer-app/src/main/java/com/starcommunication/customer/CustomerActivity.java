@@ -39,7 +39,17 @@ public class CustomerActivity extends Activity {
     web=new WebView(this);setContentView(web);
     WebSettings s=web.getSettings();s.setJavaScriptEnabled(true);s.setDomStorageEnabled(true);s.setAllowFileAccess(false);s.setAllowContentAccess(false);
     web.addJavascriptInterface(new UpdateBridge(),"AndroidUpdater");
-    web.setBackgroundColor(Color.WHITE);web.setWebViewClient(new WebViewClient());
+    web.setBackgroundColor(Color.WHITE);web.setWebViewClient(new WebViewClient(){
+      private boolean handleAppReturn(String url){
+        if(url!=null&&url.startsWith("starcomm://payment-return")){
+          loadFreshPage();
+          return true;
+        }
+        return false;
+      }
+      @Override public boolean shouldOverrideUrlLoading(WebView view,String url){return handleAppReturn(url);}
+      @Override public boolean shouldOverrideUrlLoading(WebView view,android.webkit.WebResourceRequest request){return handleAppReturn(request.getUrl().toString());}
+    });
     registerDownloadReceiver();loadFreshPage();
   }
   private void registerDownloadReceiver(){
