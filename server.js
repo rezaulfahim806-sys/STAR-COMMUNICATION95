@@ -545,6 +545,9 @@ app.get('/api/sync/backups',auth,async(req,res)=>{
    }
    if(matches.length!==1)return res.status(401).json({error:'Customer ID অথবা মোবাইল নম্বর মিলছে না। Admin-এর সঙ্গে যোগাযোগ করুন।'});
    const {owner,customer}=matches[0],accounts=col(ACCOUNT_COLLECTION);
+   // Record customer-app use on successful login. No password or token is stored.
+   const usage=col('customer_app_usage'),seenAt=new Date().toISOString(),usageCode=String(customer.clientCode||customer.code||customer.id||code);
+   if(usage)await usage.updateOne({owner,customerCode:usageCode},{$set:{lastSeen:seenAt,customerId:String(customer.id||''),customerName:String(customer.name||'Customer').slice(0,120),mobile:String(customer.phone||customer.mobile||'').slice(0,30),appVersion:String(req.body&&req.body.appVersion||'').slice(0,30)},$setOnInsert:{owner,customerCode:usageCode,firstSeen:seenAt},$inc:{loginCount:1}},{upsert:true});
    if(accounts){
     const account=await accounts.findOne({username:String(owner).toLowerCase()})||await accounts.findOne({username:owner});
     if(account&&(account.accountStatus==='disabled'||account.active===false||account.approvalStatus==='pending'||account.approvalStatus==='rejected'))
@@ -555,6 +558,22 @@ app.get('/api/sync/backups',auth,async(req,res)=>{
    return send(res,{ok:true,token,expiresIn:90*24*60*60,customer:portalCustomer});
   }catch(e){return res.status(503).json({error:'Customer Login service unavailable. কিছুক্ষণ পরে আবার চেষ্টা করুন।'});}
  });
+ // Company-owner-only customer APK usage report.
+ app.get('/api/customer-app-usage',auth,async(req,res)=>{
+  if(!isOwner(req.user))return res.status(403).json({error:'Company owner access required'});
+  const owner=ownerOf(req.user),states=col('app_state'),usage=col('customer_app_usage');
+  if(!states||!usage)return res.status(503).json({error:'Cloud database is not configured'});
+  try{
+   const state=await states.findOne({owner}),customers=state&&state.data&&Array.isArray(state.data.customers)?state.data.customers:[];
+   const rows=await usage.find({owner}).sort({lastSeen:-1}).toArray();
+   const byCode=new Map(rows.map(x=>[customerCodeKey(x.customerCode),x]));
+   const result=customers.map(c=>{
+    const code=String(c.clientCode||c.code||c.id||''),u=byCode.get(customerCodeKey(code));
+    return {customerCode:code,customerName:String(c.name||'Customer'),mobile:String(c.phone||c.mobile||''),used:!!u,firstSeen:u&&u.firstSeen||'',lastSeen:u&&u.lastSeen||'',loginCount:Number(u&&u.loginCount||0),portalOpens:Number(u&&u.portalOpens||0),appVersion:u&&u.appVersion||''};
+   }).filter(x=>x.used).sort((a,b)=>String(b.lastSeen).localeCompare(String(a.lastSeen)));
+   return send(res,{ok:true,total:result.length,customers:result});
+  }catch(e){return res.status(500).json({error:'Could not load customer app usage'})}
+ });
  app.get('/api/customer/portal',auth,async(req,res)=>{
   if(String(req.user.role||'')!=='customer')return res.status(403).json({error:'Customer portal access required'});
   try{
@@ -564,6 +583,9 @@ app.get('/api/sync/backups',auth,async(req,res)=>{
    const customer=customers.find(c=>String(c.id||'')===String(req.user.customerRecordId||''))||customers.find(c=>customerCodeKey(c.clientCode||c.code||c.id)===customerCodeKey(req.user.clientCode));
    if(!customer)return res.status(404).json({error:'Customer record not found'});
    const code=customerCodeKey(customer.clientCode||customer.code||customer.id),id=String(customer.id||'');
+   // Refresh last-seen whenever the customer app opens its portal.
+   const usage=col('customer_app_usage'),seenAt=new Date().toISOString(),usageCode=String(customer.clientCode||customer.code||customer.id||code);
+   if(usage)await usage.updateOne({owner,customerCode:usageCode},{$set:{lastSeen:seenAt,customerId:id,customerName:String(customer.name||'Customer').slice(0,120),mobile:String(customer.phone||customer.mobile||'').slice(0,30)},$setOnInsert:{owner,customerCode:usageCode,firstSeen:seenAt},$inc:{portalOpens:1}},{upsert:true});
    const payments=(Array.isArray(data.payments)?data.payments:[]).filter(p=>{const pc=String(p.customer??p.customerId??p.clientCode??p.customerCode??'');return pc===id||customerCodeKey(pc)===code;})
     .slice(-50).reverse().map(p=>({amount:Number(p.amount||0),date:String(p.date||p.createdAt||''),status:String(p.status||''),method:String(p.source||p.method||'')}));
    const settings=data.settings||{},company=settings.company||{},packages=Array.isArray(settings.packages)?settings.packages:[],offers=Array.isArray(settings.offers)?settings.offers:[];
