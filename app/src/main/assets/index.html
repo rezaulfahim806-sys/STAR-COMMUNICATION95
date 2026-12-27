@@ -592,7 +592,7 @@ async function openCustomerAppMonitoring(){
 async function loadCustomerAppMonitoring(){
  const el=document.getElementById('customerAppUsageRows');if(!el)return;
  try{
-  const cfg=cloudConfig(),r=await fetch(String(cfg.apiUrl).replace(/\\/$/,'')+'/api/customer-app-usage',{headers:cloudHeaders()}),x=await readCloudApiJson(r);
+  const cfg=cloudConfig(),r=await fetch(String(cfg.apiUrl).replace(/\/$/,'')+'/api/customer-app-usage',{headers:cloudHeaders()}),x=await readCloudApiJson(r);
   const rows=Array.isArray(x.customers)?x.customers:[];
   if(!rows.length){el.innerHTML='<div class="section">এখনো কোনো কাস্টমার Customer APK দিয়ে Login করেনি।</div>';return}
   const now=Date.now();
